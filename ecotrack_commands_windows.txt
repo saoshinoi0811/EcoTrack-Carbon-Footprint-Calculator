@@ -1,0 +1,41 @@
+EcoTrack helper commands — Windows Command Prompt
+Run these from the folder containing server.py. Run one command at a time.
+
+CHECK PYTHON
+py --version
+
+INSTALL DEPENDENCIES (first time)
+py -m pip install -r requirements.txt
+
+CHECK THAT YOU ARE IN THE RIGHT FOLDER
+dir server.py
+
+START SERVER (keep this terminal window open)
+py -m uvicorn server:app --host 0.0.0.0 --port 8000
+
+OPEN THE APP (run separately)
+start "" http://localhost:8000/ecotrack.html
+start "" http://localhost:8000/
+
+CHECK SERVER STATUS
+curl -I http://localhost:8000/ecotrack.html
+curl -I http://localhost:8000/api/regions
+
+STOP SERVER
+Press Ctrl+C in the terminal running the server.
+
+RESTART SERVER
+Press Ctrl+C, then run:
+py -m uvicorn server:app --host 0.0.0.0 --port 8000
+
+RESET DATABASE — WARNING: DELETES ALL ACCOUNTS AND SAVED DATA
+1. Stop the server with Ctrl+C.
+2. Optionally back up the database first:
+   copy /y ecotrack.db ecotrack_backup.db
+3. Delete the database:
+   if exist ecotrack.db del /q ecotrack.db
+4. Start the server again:
+   py -m uvicorn server:app --host 0.0.0.0 --port 8000
+
+IF py IS NOT RECOGNIZED
+Use python instead of py in the commands above.
