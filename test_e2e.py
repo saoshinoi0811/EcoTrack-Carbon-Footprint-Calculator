@@ -105,36 +105,11 @@ def run():
         assert "First Steps" in badges and "Goal Setter" in badges, "badges missing"
         page.screenshot(path="shots/06_goals.png", full_page=True)
 
-        # 7. community (second user for leaderboard)
-        page.click('a[href="#/community"]')
-        page.wait_for_selector(".board", timeout=5000)
-        board = page.inner_text(".board")
-        assert "Play Tester" in board, "me not on leaderboard"
-        page.screenshot(path="shots/07_community.png")
-
-        # register second user in a new context to compete
-        ctx2 = browser.new_context()
-        p2 = ctx2.new_page()
-        p2.on("pageerror", lambda e: errors.append(f"pageerror2: {e}"))
-        p2.goto(BASE, wait_until="networkidle")
-        auth_register(p2, "rival", "The Rival")
-        p2.click('a[href="#/calculator"]')
-        p2.wait_for_selector("#calc-form")
-        p2.fill("#elec_kwh", "300")
-        p2.fill("#t_bus_km", "100")
-        p2.select_option("#food_diet", "vegan")
-        p2.click("#save-btn")
-        p2.wait_for_selector(".kpi-grid", timeout=8000)
-        p2.close(); ctx2.close()
-
-        # reload page 1 (already on #/community — same-hash clicks don't refetch)
-        page.reload(wait_until="networkidle")
-        page.wait_for_selector(".board", timeout=8000)
-        time.sleep(0.5)
-        board = page.inner_text(".board")
-        assert "rival" in board, "second user missing from leaderboard"
-        assert "Play Tester" in board, "first user missing after reload"
-        page.screenshot(path="shots/08_community2.png")
+        # 7. leaderboard/community removed
+        assert page.locator('#mainnav a[href="#/community"]').count() == 0, "community nav still present"
+        page.evaluate("location.hash = '#/community'")
+        page.wait_for_timeout(500)
+        assert page.is_visible(".kpi-grid"), "removed community route did not fall back to dashboard"
 
         # 8. report
         page.click('a[href="#/report"]')

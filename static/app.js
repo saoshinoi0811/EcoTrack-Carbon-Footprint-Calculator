@@ -212,7 +212,7 @@
     document.querySelectorAll("#mainnav a").forEach(a => a.classList.toggle("active", a.dataset.route === name));
     const views = {
       dashboard: viewDashboard, calculator: viewCalculator, whatif: viewWhatIf,
-      goals: viewGoals, community: viewCommunity, report: viewReport,
+      goals: viewGoals, report: viewReport,
     };
     const fn = views[name] || viewDashboard;
     currentRoute = Promise.resolve()
@@ -955,58 +955,6 @@
     } catch (e) { toast(e.message, true); }
   }
 
-  /* ================= community ================= */
-  async function viewCommunity(version = routeVersion) {
-    const el = $("#view");
-    el.innerHTML = `<div class="loading">Loading leaderboard…</div>`;
-    let data;
-    try { data = await api("/api/leaderboard"); }
-    catch (e) {
-      if (version !== routeVersion) return;
-      el.innerHTML = emptyState("⚠️", "Couldn't load the leaderboard", esc(e.message), "");
-      return;
-    }
-    if (version !== routeVersion) return; // navigated away while loading
-
-    const medals = ["🥇", "🥈", "🥉"];
-    el.innerHTML = `
-      <div class="page-head">
-        <div><h2>🌍 EcoTrack community</h2>
-          <div class="sub">Ranked by <b>reduction against each member's own baseline</b> — everyone competes on progress, not on who started smallest. ${data.entries.length} member${data.entries.length === 1 ? "" : "s"} logging footprints.</div></div>
-        <div class="page-actions"><a class="btn btn-outline" href="#/goals">My badges →</a></div>
-      </div>
-      <div class="card" style="padding:0;overflow-x:auto">
-        ${data.entries.length ? `
-        <table class="board">
-          <thead><tr>
-            <th>Rank</th><th>Member</th><th class="num">This month (kg)</th>
-            <th class="num">Vs baseline</th><th class="num">Months</th><th class="num">Badges</th>
-          </tr></thead>
-          <tbody>
-            ${data.entries.map(e => `
-              <tr class="${e.username === data.me ? "me" : ""}">
-                <td class="rank-cell">${e.rank <= 3 ? `<span class="medal">${medals[e.rank - 1]}</span>` : "#" + e.rank}</td>
-                <td><div class="who">
-                  <span class="avatar">${esc((e.display_name || e.username).charAt(0).toUpperCase())}</span>
-                  <div><div class="un">${esc(e.display_name)}</div>
-                  <div class="dn">@${esc(e.username)}${e.username === data.me ? " · you" : ""}</div></div>
-                </div></td>
-                <td class="num">${fmt(e.total)}</td>
-                <td class="num">${e.reduction == null ? `<span class="pill neutral">baseline</span>`
-                  : e.reduction > 0 ? `<span class="pill good">−${fmt1(e.reduction)}%</span>`
-                  : e.reduction < 0 ? `<span class="pill bad">+${fmt1(Math.abs(e.reduction))}%</span>`
-                  : `<span class="pill neutral">0%</span>`}</td>
-                <td class="num">${e.months}</td>
-                <td class="num">🏅 ${e.badges}</td>
-              </tr>`).join("")}
-          </tbody>
-        </table>` : `<div style="padding:22px">${emptyState("🏁", "The leaderboard is waiting",
-          "Save your first footprint and you'll be ranked #1 — invite friends to register and compete on reduction.",
-          `<a class="btn btn-primary" href="#/calculator">Log my footprint</a>`)}</div>`}
-      </div>
-      <div class="chart-note" style="margin-top:12px">New members show <b>baseline</b> until they have two monthly entries — then their reduction % appears and they climb the ranks.</div>`;
-  }
-
   /* ================= report ================= */
   async function viewReport(version = routeVersion) {
     const el = $("#view");
@@ -1106,14 +1054,11 @@
           </section>
 
           <section class="report-section">
-            <h3>6 · Achievements &amp; community standing</h3>
+            <h3>6 · Achievements</h3>
             <div class="report-kpis">
               <div class="report-kpi"><div class="rk-label">Badges earned</div>
                 <div class="rk-val">${data.badges.earned} / ${data.badges.total}</div>
                 <div class="rk-sub">${esc(data.badges.list.map(b => b.name).join(", ") || "Keep tracking to unlock")}</div></div>
-              <div class="report-kpi"><div class="rk-label">Leaderboard rank</div>
-                <div class="rk-val">${data.rank ? "#" + data.rank : "—"}</div>
-                <div class="rk-sub">${data.rank ? `of ${data.board_size} members` : "ranked once you have 2 months"}</div></div>
               <div class="report-kpi"><div class="rk-label">Months tracked</div>
                 <div class="rk-val">${s.months_tracked}</div><div class="rk-sub">consistent monitoring</div></div>
               <div class="report-kpi"><div class="rk-label">Member since</div>

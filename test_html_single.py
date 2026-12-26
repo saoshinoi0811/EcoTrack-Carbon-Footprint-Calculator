@@ -199,9 +199,11 @@ def browser_checks():
                 ("calculator", "#calc-form"),
                 ("whatif", "#sc-shift"),
                 ("goals", "#goal-form"),
-                ("community", ".board"),
                 ("report", ".report-sheet"),
             )
+            check("community navigation removed from single-file UI",
+                  single.eval_on_selector_all('#mainnav a[href="#/community"]', "els => els.length") == 0 and
+                  original.eval_on_selector_all('#mainnav a[href="#/community"]', "els => els.length") == 0)
             for route, selector in routes:
                 open_route(single, "/ecotrack.html", route, selector)
                 open_route(original, "/", route, selector)

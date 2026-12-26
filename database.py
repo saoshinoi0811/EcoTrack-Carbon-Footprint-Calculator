@@ -7,8 +7,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ecotrack.db")
-# Railway mounts persistent storage at /data. Local Windows/Linux runs keep the
-# original project-local database unless ECOTRACK_DB_PATH is explicitly set.
+# Use the project-local database by default; ECOTRACK_DB_PATH can select another
+# local path without changing the application code.
 DB_PATH = os.environ.get("ECOTRACK_DB_PATH") or DEFAULT_DB_PATH
 
 SCHEMA = """
@@ -52,12 +52,12 @@ CREATE TABLE IF NOT EXISTS goals (
 
 
 def connect():
-    # Create the directory for mounted volumes as well as the default project
-    # directory. This keeps first startup working on a fresh Railway volume.
+    # Create the parent directory for custom local paths as well as the default
+    # project directory, so first startup works on a fresh installation.
     os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
-    # A single shared database can receive writes from several FastAPI worker
-    # threads. WAL permits concurrent readers; busy_timeout lets the writer
-    # wait briefly instead of failing immediately with "database is locked".
+    # The local database can receive writes from several FastAPI worker threads.
+    # WAL permits concurrent readers; busy_timeout lets the writer wait briefly
+    # instead of failing immediately with "database is locked".
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -68,7 +68,7 @@ def connect():
 def init_db():
     with connect() as conn:
         # WAL is persistent for file-backed databases and is especially useful
-        # for the shared leaderboard and multi-user snapshot writes.
+        # for concurrent local snapshot and goal writes.
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
 
@@ -200,20 +200,3 @@ def delete_goal(user_id, goal_id):
         cur = conn.execute("DELETE FROM goals WHERE id = ? AND user_id = ?", (goal_id, user_id))
         return cur.rowcount > 0
 
-
-# ---------------------------------------------------------------- leaderboard
-
-def leaderboard_rows():
-    """Per-user summary for everyone who has logged at least one footprint."""
-    with connect() as conn:
-        rows = conn.execute(
-            """SELECT u.id AS user_id, u.username, u.display_name, COUNT(s.id) AS months,
-                      (SELECT s2.total FROM snapshots s2 WHERE s2.user_id = u.id
-                         ORDER BY s2.month ASC LIMIT 1) AS base_total,
-                      (SELECT s3.total FROM snapshots s3 WHERE s3.user_id = u.id
-                         ORDER BY s3.month DESC LIMIT 1) AS current_total
-               FROM users u
-               JOIN snapshots s ON s.user_id = u.id
-               GROUP BY u.id"""
-        ).fetchall()
-    return [dict(r) for r in rows]

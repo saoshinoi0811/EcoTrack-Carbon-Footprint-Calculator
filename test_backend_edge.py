@@ -88,7 +88,7 @@ check("me with session", s == 200 and p["username"] == "edgeuser", f"{s} {p}")
 
 anon = Client()
 s, p = anon.req("GET", "/api/leaderboard")
-check("leaderboard requires auth", s == 401, f"{s}")
+check("leaderboard API removed", s == 404, f"{s}")
 s, p = anon.req("POST", "/api/calculate", {"region": "IN"})
 check("calculate requires auth", s == 401, f"{s}")
 s, p = anon.req("GET", "/api/report")
@@ -112,9 +112,9 @@ check("report 400 before save", s == 400 and "footprint" in detail_of(p).lower()
 s, p = c.req("GET", "/api/report/pdf")
 check("pdf 400 before save", s == 400, f"{s}")
 s, p = c.req("GET", "/api/badges")
-check("13 badges exist", p["total"] == 13 and p["earned"] == 0, f"{p}")
+check("12 badges exist", p["total"] == 12 and p["earned"] == 0, f"{p}")
 s, p = c.req("GET", "/api/leaderboard")
-check("leaderboard empty before any save", p["entries"] == [], f"{p}")
+check("leaderboard API removed for signed-in user", s == 404, f"{s}")
 
 # ---------------------------------------------------------------- calculation edge cases
 base_body = {
@@ -322,10 +322,9 @@ check("goal: actual vs lower target -> achieved",
 s, p = c.req("POST", "/api/goals", {"gtype": "total", "target": round(t2) + 30, "deadline": "2027-06"})
 check("goal: total target above current -> achieved", s == 200 and p["status"] == "achieved", f"{p}")
 
-s, p = c.req("GET", "/api/leaderboard")
-me = next(e for e in p["entries"] if e["username"] == "edgeuser")
-check("leaderboard shows dynamic reduction, 3 months",
-      me["reduction"] == red and me["months"] == 3 and me["rank"] >= 1, f"{me}")
+s, p = c.req("GET", "/api/badges")
+check("leaderboard-only badge removed",
+      all(b["id"] != "top_ten" for b in p["badges"]), f"{p}")
 
 s, p = c.req("GET", "/api/report")
 check("report: 3-month trend", [t["month"] for t in p["trend"]] == ["2026-10", "2026-11", "2026-12"], f"{p['trend']}")

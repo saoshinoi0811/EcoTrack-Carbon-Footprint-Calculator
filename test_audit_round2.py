@@ -1,4 +1,4 @@
-"""EcoTrack audit round-2 suite: deeper auth/leaderboard/goal-math/PDF edges.
+"""EcoTrack audit round-2 suite: deeper auth/goal-math/badge/PDF edges.
 
 Runs against localhost:8000 with its own users (independent of other suites).
 Note: POST /api/footprint pins saves to the server's current month, so
@@ -158,56 +158,11 @@ check("expired session rejected with 401", s == 401, f"{s} {p}")
 s, p = c1.req("POST", "/api/auth/login", {"username": "r2_sam", "password": "secret1"})
 check("re-login after expiry works", s == 200, f"{s} {p}")
 
-# ================================================================= 2. leaderboard ordering
-print("== leaderboard ordering ==")
+# ================================================================= 2. removed leaderboard API
+print("== removed leaderboard API ==")
 
-# tie on reduction% -> lower current total ranks first (deterministic ties)
-reg("r2_tieA")
-reg("r2_tieB")
-seed_months("r2_tieA", [("2026-10", elec_inputs(1160)), ("2026-11", elec_inputs(1040))])
-seed_months("r2_tieB", [("2026-10", elec_inputs(500)), ("2026-11", elec_inputs(450))])
-# force EXACT 10% for both so the tie-break is exercised
-db_exec("UPDATE snapshots SET total = 1000 WHERE user_id = (SELECT id FROM users WHERE username='r2_tieA') AND month='2026-10'")
-db_exec("UPDATE snapshots SET total = 900  WHERE user_id = (SELECT id FROM users WHERE username='r2_tieA') AND month='2026-11'")
-db_exec("UPDATE snapshots SET total = 500  WHERE user_id = (SELECT id FROM users WHERE username='r2_tieB') AND month='2026-10'")
-db_exec("UPDATE snapshots SET total = 450  WHERE user_id = (SELECT id FROM users WHERE username='r2_tieB') AND month='2026-11'")
-
-c_viewer = reg("r2_viewer")
-s, board = c_viewer.req("GET", "/api/leaderboard")
-entries = board["entries"]
-by_name = {e["username"]: e for e in entries}
-check("tie users both ranked", "r2_tieA" in by_name and "r2_tieB" in by_name, str(list(by_name)))
-if "r2_tieA" in by_name and "r2_tieB" in by_name:
-    check("tie reduction equal (both 10%)",
-          by_name["r2_tieA"]["reduction"] == 10.0 and by_name["r2_tieB"]["reduction"] == 10.0,
-          f"{by_name['r2_tieA']['reduction']} / {by_name['r2_tieB']['reduction']}")
-    check("tie broken by lower total first (r2_tieB 450kg above r2_tieA 900kg)",
-          by_name["r2_tieB"]["rank"] < by_name["r2_tieA"]["rank"],
-          f"B rank {by_name['r2_tieB']['rank']} vs A rank {by_name['r2_tieA']['rank']}")
-
-# 100% reduction (latest total forced to 0 via direct db) must rank first overall
-reg("r2_pct100")
-seed_months("r2_pct100", [("2026-10", elec_inputs(800)), ("2026-11", elec_inputs(400))])
-db_exec("UPDATE snapshots SET total = 0 WHERE user_id = (SELECT id FROM users WHERE username='r2_pct100') AND month='2026-11'")
-s, board = c_viewer.req("GET", "/api/leaderboard")
-entries = board["entries"]
-check("100% reducer is rank #1 overall",
-      entries and entries[0]["username"] == "r2_pct100" and entries[0]["reduction"] == 100.0,
-      f"first={entries[0] if entries else None}")
-
-# single-month user shows baseline pill data (reduction null), listed after reducers
-c1m = reg("r2_onemonth")
-s, p = save(c1m, elec=600)
-check("one-month API save ok", s == 200, f"{s} {p}")
-s, board = c_viewer.req("GET", "/api/leaderboard")
-by_name = {e["username"]: e for e in board["entries"]}
-check("one-month user listed with reduction null",
-      "r2_onemonth" in by_name and by_name["r2_onemonth"]["reduction"] is None,
-      str(by_name.get("r2_onemonth")))
-if "r2_onemonth" in by_name and "r2_pct100" in by_name:
-    check("reducers rank above baseline-only users",
-          by_name["r2_pct100"]["rank"] < by_name["r2_onemonth"]["rank"],
-          f"{by_name['r2_pct100']['rank']} vs {by_name['r2_onemonth']['rank']}")
+s, p = c1.req("GET", "/api/leaderboard")
+check("leaderboard API is absent", s == 404, f"{s}")
 
 # ================================================================= 3. goal pace math
 print("== goal pace math ==")

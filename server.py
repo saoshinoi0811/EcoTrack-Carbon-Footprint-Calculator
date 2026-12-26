@@ -133,11 +133,10 @@ BADGES = [
     {"id": "transit_pro",     "name": "Transit Pro",        "desc": "Make 60%+ of your weekly travel low-carbon",           "icon": "🚌"},
     {"id": "plant_power",     "name": "Plant Power",        "desc": "Follow a vegan or vegetarian diet",                    "icon": "🥗"},
     {"id": "light_footer",    "name": "Light Footer",       "desc": "Keep your footprint under 500 kg CO2e / month",        "icon": "🪶"},
-    {"id": "top_ten",         "name": "Leaderboard Regular","desc": "Reach the community top 10",                           "icon": "🏅"},
 ]
 
 
-def compute_badges(snapshots, goals, rank=None, board_size=0):
+def compute_badges(snapshots, goals):
     n = len(snapshots)
     base = snapshots[0]["total"] if n else 0.0
     cur = snapshots[-1]["total"] if n else 0.0
@@ -185,42 +184,7 @@ def compute_badges(snapshots, goals, rank=None, board_size=0):
         badge("light_footer", 0 < cur < 500,
               round(cur) if 0 < cur < 500 else None,
               500 if 0 < cur < 500 else None),
-        badge("top_ten", rank is not None and rank <= 10 and board_size >= 10),
     ]
-
-
-def leaderboard_data():
-    rows = db.leaderboard_rows()
-    entries = []
-    for r in rows:
-        snaps = db.get_snapshots(r["user_id"])
-        if not snaps:
-            continue
-        base, cur = r["base_total"], r["current_total"]
-        # a reduction needs two points to compare; single-month members show
-        # "baseline" in the UI (matches the community/report copy)
-        reduction = (base - cur) / base * 100 \
-            if r["months"] >= 2 and base and base > 0 else None
-        goals = db.get_goals(r["user_id"])
-        badges = compute_badges(snaps, goals)
-        entries.append({
-            "user_id": r["user_id"],
-            "username": r["username"],
-            "display_name": r["display_name"],
-            "total": round(cur, 1),
-            "reduction": round(reduction, 1) if reduction is not None else None,
-            "months": r["months"],
-            "badges": sum(1 for b in badges if b["earned"]),
-        })
-    # rank by reduction desc, then by lower current total first for deterministic ties
-    with_red = sorted([e for e in entries if e["reduction"] is not None],
-                      key=lambda e: (-e["reduction"], e["total"]))
-    without = sorted([e for e in entries if e["reduction"] is None],
-                     key=lambda e: e["total"])
-    ordered = with_red + without
-    for i, e in enumerate(ordered, start=1):
-        e["rank"] = i
-    return ordered
 
 
 def build_report_data(user):
@@ -243,9 +207,7 @@ def build_report_data(user):
         if baseline["total"] > 0 else 0.0
 
     goals = [goal_progress(g, snapshots) for g in db.get_goals(user["id"])]
-    board = leaderboard_data()
-    rank = next((e["rank"] for e in board if e["user_id"] == user["id"]), None)
-    badges = compute_badges(snapshots, db.get_goals(user["id"]), rank, len(board))
+    badges = compute_badges(snapshots, db.get_goals(user["id"]))
 
     return {
         "user": public_user(user),
@@ -271,8 +233,6 @@ def build_report_data(user):
             "list": [b for b in badges if b["earned"]],
         },
         "trend": [{"month": s["month"], "total": s["total"]} for s in snapshots],
-        "rank": rank,
-        "board_size": len(board),
     }
 
 
@@ -475,25 +435,15 @@ def remove_goal(goal_id: int, request: Request):
     return {"ok": True}
 
 
-# =================================================================== badges / leaderboard
+# =================================================================== badges
 
 @app.get("/api/badges")
 def badges(request: Request):
     user = require_user(request)
     snapshots = db.get_snapshots(user["id"])
     goals = db.get_goals(user["id"])
-    board = leaderboard_data()
-    rank = next((e["rank"] for e in board if e["user_id"] == user["id"]), None)
-    badges = compute_badges(snapshots, goals, rank, len(board))
+    badges = compute_badges(snapshots, goals)
     return {"badges": badges, "earned": sum(1 for b in badges if b["earned"]), "total": len(badges)}
-
-
-@app.get("/api/leaderboard")
-def leaderboard(request: Request):
-    user = require_user(request)
-    entries = leaderboard_data()
-    my_rank = next((e["rank"] for e in entries if e["user_id"] == user["id"]), None)
-    return {"entries": entries, "my_rank": my_rank, "me": user["username"]}
 
 
 # =================================================================== report
@@ -654,17 +604,13 @@ def report_pdf(request: Request):
                  new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
-    # ---- badges + leaderboard
+    # ---- badges
     section("Achievements")
     pdf.set_font("Helvetica", "", 9.5)
     earned_names = ", ".join(b["name"] for b in data["badges"]["list"]) or "None yet"
     pdf.multi_cell(0, 5.5, _latin(
         f"Badges earned: {data['badges']['earned']} of {data['badges']['total']} — {earned_names}"),
         new_x="LMARGIN", new_y="NEXT")
-    if data["rank"]:
-        pdf.multi_cell(0, 5.5, _latin(
-            f"Community leaderboard: rank #{data['rank']} of {data['board_size']}"),
-            new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
 
     # ---- methodology

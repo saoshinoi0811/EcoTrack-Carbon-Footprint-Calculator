@@ -1,9 +1,0 @@
-.git/
-__pycache__/
-*.py[cod]
-ecotrack.db
-ecotrack.db-*
-.env
-*.zip
-shots/
-test_*.py

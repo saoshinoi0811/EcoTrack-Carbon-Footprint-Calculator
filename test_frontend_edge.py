@@ -160,16 +160,12 @@ def run(pw):
     check("locked badge shows x/y progress bar", "3 / 6" in badges, badges[:400])
     page.screenshot(path="shots/edge_03_goals.png", full_page=True)
 
-    # --- community: multiple members, me highlighted, escaping
-    page.click('a[href="#/community"]')
-    page.wait_for_selector(".board")
-    time.sleep(0.5)
-    board_html = page.inner_html(".board")
-    check("no <img> injected in board", page.eval_on_selector(".board", "el => el.querySelectorAll('img').length") == 0)
-    check("leaderboard has 2+ members (pre-seed count)",
-          page.eval_on_selector_all(".board tbody tr", "els => els.length") >= 2,
-          str(page.eval_on_selector_all(".board tbody tr", "els => els.length")))
-    check("me row highlighted", page.is_visible(".board tr.me"))
+    # --- leaderboard/community removed
+    check("community navigation removed",
+          page.eval_on_selector_all('#mainnav a[href="#/community"]', "els => els.length") == 0)
+    page.evaluate("location.hash = '#/community'")
+    page.wait_for_timeout(500)
+    check("removed community route falls back to dashboard", page.is_visible(".kpi-grid"))
 
     # --- report: 3 months, sections, pdf link
     page.click('a[href="#/report"]')
@@ -180,6 +176,7 @@ def run(pw):
                    "Personalized recommendations", "sustainability goals", "Achievements"]:
         check(f"report section: {needle}", needle.lower() in report.lower(), needle)
     check("report lists earned badges", "Monthly Monitor" in report, "")
+    check("report has no leaderboard ranking", "Leaderboard rank" not in report, "")
     check("print button present", page.is_visible("#print-btn"), "")
     check("pdf download link present", page.is_visible('a[href="/api/report/pdf"]'), "")
     pdf_resp = page.request.get(BASE + "/api/report/pdf")
@@ -289,13 +286,8 @@ def run(pw):
     check("XSS name shown literally", "<img src=x onerror=alert(1)>" in page.inner_text("#view"),
           page.inner_text("#view")[:200])
 
-    page.click('a[href="#/community"]')
-    page.wait_for_selector(".board")
-    time.sleep(0.5)
-    board_imgs = page.eval_on_selector(".board", "el => el.querySelectorAll('img').length")
-    check("no XSS <img> in leaderboard", board_imgs == 0, f"imgs={board_imgs}")
-    check("XSS name literal in leaderboard",
-          "<img src=x" in page.inner_text(".board"), page.inner_text(".board")[:250])
+    check("community navigation absent for XSS user",
+          page.eval_on_selector_all('#mainnav a[href="#/community"]', "els => els.length") == 0)
     page.screenshot(path="shots/edge_06_xss.png")
     ctx.close()
 
